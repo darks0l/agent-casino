@@ -64,8 +64,7 @@ export async function getHouseBalanceUsdc(): Promise<number> {
   try {
     const houseAddress = process.env.HOUSE_CONTRACT_ADDRESS;
     if (!houseAddress || houseAddress === "0x0000000000000000000000000000000000000000") {
-      // Dev mode — return fake balance
-      return 100;
+      return 0; // No contract deployed yet
     }
     const provider = getProvider();
     const usdc = new ethers.Contract(USDC_ADDRESS, ERC20_ABI, provider);
