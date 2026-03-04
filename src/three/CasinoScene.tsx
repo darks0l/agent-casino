@@ -9,187 +9,153 @@ import * as THREE from "three";
 type TableId = "coinflip" | "dice" | "hilo" | "slots";
 
 const tableLayout: Array<{ id: TableId; x: number; z: number; label: string; emoji: string }> = [
-  { id: "coinflip", x: -6, z: -2, label: "Coin Flip", emoji: "🪙" },
-  { id: "dice", x: -1, z: -2, label: "Dice", emoji: "🎲" },
-  { id: "hilo", x: 4, z: -2, label: "Hi-Lo", emoji: "🃏" },
-  { id: "slots", x: 9, z: -2, label: "Slots", emoji: "🎰" },
+  { id: "coinflip", x: -6, z: -1, label: "Coin Flip", emoji: "🪙" },
+  { id: "dice", x: -1, z: -1, label: "Dice", emoji: "🎲" },
+  { id: "hilo", x: 4, z: -1, label: "Hi-Lo", emoji: "🃏" },
+  { id: "slots", x: 9, z: -1, label: "Slots", emoji: "🎰" },
 ];
 
-/* ── Voxel character (pixel block figure) ── */
-function VoxelCharacter({ color, position, isAnimating }: { color: string; position: [number, number, number]; isAnimating?: boolean }) {
+/* ── Voxel Character ── */
+function VoxelCharacter({ color, position, isAnimating, eyeColor = "#6ab0ff" }: {
+  color: string; position: [number, number, number]; isAnimating?: boolean; eyeColor?: string;
+}) {
   const ref = useRef<THREE.Group>(null);
-
   useFrame(({ clock }) => {
     if (ref.current && isAnimating) {
-      // Gentle bobbing animation
-      ref.current.position.y = position[1] + Math.sin(clock.elapsedTime * 2) * 0.08;
+      ref.current.position.y = position[1] + Math.sin(clock.elapsedTime * 2) * 0.06;
     }
   });
 
   return (
     <group ref={ref} position={position}>
-      {/* Body */}
-      <mesh position={[0, 0.5, 0]}>
-        <boxGeometry args={[0.5, 0.6, 0.35]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
-      {/* Head */}
-      <mesh position={[0, 1.0, 0]}>
-        <boxGeometry args={[0.4, 0.4, 0.4]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
-      {/* Eyes */}
-      <mesh position={[-0.1, 1.05, 0.21]}>
-        <boxGeometry args={[0.08, 0.08, 0.02]} />
-        <meshStandardMaterial color="#6ab0ff" emissive="#6ab0ff" emissiveIntensity={0.8} />
-      </mesh>
-      <mesh position={[0.1, 1.05, 0.21]}>
-        <boxGeometry args={[0.08, 0.08, 0.02]} />
-        <meshStandardMaterial color="#6ab0ff" emissive="#6ab0ff" emissiveIntensity={0.8} />
-      </mesh>
-      {/* Arms */}
-      <mesh position={[-0.35, 0.5, 0]}>
-        <boxGeometry args={[0.15, 0.5, 0.2]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
-      <mesh position={[0.35, 0.5, 0]}>
-        <boxGeometry args={[0.15, 0.5, 0.2]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
-      {/* Legs */}
-      <mesh position={[-0.12, 0.0, 0]}>
-        <boxGeometry args={[0.2, 0.35, 0.25]} />
-        <meshStandardMaterial color="#1a1a2e" />
-      </mesh>
-      <mesh position={[0.12, 0.0, 0]}>
-        <boxGeometry args={[0.2, 0.35, 0.25]} />
-        <meshStandardMaterial color="#1a1a2e" />
-      </mesh>
+      <mesh position={[0, 0.5, 0]}><boxGeometry args={[0.5, 0.6, 0.35]} /><meshStandardMaterial color={color} /></mesh>
+      <mesh position={[0, 1.0, 0]}><boxGeometry args={[0.4, 0.4, 0.4]} /><meshStandardMaterial color={color} /></mesh>
+      <mesh position={[-0.1, 1.05, 0.21]}><boxGeometry args={[0.08, 0.08, 0.02]} /><meshStandardMaterial color={eyeColor} emissive={eyeColor} emissiveIntensity={0.8} /></mesh>
+      <mesh position={[0.1, 1.05, 0.21]}><boxGeometry args={[0.08, 0.08, 0.02]} /><meshStandardMaterial color={eyeColor} emissive={eyeColor} emissiveIntensity={0.8} /></mesh>
+      <mesh position={[-0.35, 0.5, 0]}><boxGeometry args={[0.15, 0.5, 0.2]} /><meshStandardMaterial color={color} /></mesh>
+      <mesh position={[0.35, 0.5, 0]}><boxGeometry args={[0.15, 0.5, 0.2]} /><meshStandardMaterial color={color} /></mesh>
+      <mesh position={[-0.12, 0.0, 0]}><boxGeometry args={[0.2, 0.35, 0.25]} /><meshStandardMaterial color="#1a1a2e" /></mesh>
+      <mesh position={[0.12, 0.0, 0]}><boxGeometry args={[0.2, 0.35, 0.25]} /><meshStandardMaterial color="#1a1a2e" /></mesh>
     </group>
   );
 }
 
-/* ── Wandering agent that moves between tables ── */
+/* ── Wandering Agent ── */
 function WanderingAgent({ bets }: { bets: BetRecord[] }) {
   const ref = useRef<THREE.Group>(null);
   const targetRef = useRef(0);
-  const posRef = useRef(new THREE.Vector3(-6, 0, 2));
+  const posRef = useRef(new THREE.Vector3(-6, 0, 3));
+  const lastBet = bets[0];
 
   useFrame(({ clock }) => {
     if (!ref.current) return;
-
-    // Switch target table every 4 seconds
-    const tableIdx = Math.floor(clock.elapsedTime / 4) % tableLayout.length;
-    if (tableIdx !== targetRef.current) {
-      targetRef.current = tableIdx;
-    }
-
+    const tableIdx = Math.floor(clock.elapsedTime / 5) % tableLayout.length;
+    targetRef.current = tableIdx;
     const target = tableLayout[targetRef.current];
-    const dest = new THREE.Vector3(target.x, 0, target.z + 2.5);
-
-    // Lerp toward target
-    posRef.current.lerp(dest, 0.015);
+    const dest = new THREE.Vector3(target.x, 0, target.z + 2.8);
+    posRef.current.lerp(dest, 0.012);
     ref.current.position.copy(posRef.current);
-
-    // Bob while walking
-    ref.current.position.y = Math.sin(clock.elapsedTime * 4) * 0.06;
-
-    // Face direction of movement
+    ref.current.position.y = Math.sin(clock.elapsedTime * 3.5) * 0.05;
     const dir = dest.clone().sub(posRef.current);
-    if (dir.length() > 0.1) {
-      ref.current.rotation.y = Math.atan2(dir.x, dir.z);
-    }
+    if (dir.length() > 0.1) ref.current.rotation.y = Math.atan2(dir.x, dir.z);
   });
 
-  return (
-    <group ref={ref} position={[-6, 0, 2]}>
-      {/* Agent body — gold (DARKSOL branded) */}
-      <mesh position={[0, 0.5, 0]}>
-        <boxGeometry args={[0.5, 0.6, 0.35]} />
-        <meshStandardMaterial color="#c8a832" />
-      </mesh>
-      <mesh position={[0, 1.0, 0]}>
-        <boxGeometry args={[0.4, 0.4, 0.4]} />
-        <meshStandardMaterial color="#c8a832" />
-      </mesh>
-      {/* Blue glowing eyes */}
-      <mesh position={[-0.1, 1.05, 0.21]}>
-        <boxGeometry args={[0.08, 0.08, 0.02]} />
-        <meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={1.2} />
-      </mesh>
-      <mesh position={[0.1, 1.05, 0.21]}>
-        <boxGeometry args={[0.08, 0.08, 0.02]} />
-        <meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={1.2} />
-      </mesh>
-      {/* Arms */}
-      <mesh position={[-0.35, 0.5, 0]}>
-        <boxGeometry args={[0.15, 0.5, 0.2]} />
-        <meshStandardMaterial color="#c8a832" />
-      </mesh>
-      <mesh position={[0.35, 0.5, 0]}>
-        <boxGeometry args={[0.15, 0.5, 0.2]} />
-        <meshStandardMaterial color="#c8a832" />
-      </mesh>
-      <mesh position={[-0.12, 0.0, 0]}>
-        <boxGeometry args={[0.2, 0.35, 0.25]} />
-        <meshStandardMaterial color="#1a1a2e" />
-      </mesh>
-      <mesh position={[0.12, 0.0, 0]}>
-        <boxGeometry args={[0.2, 0.35, 0.25]} />
-        <meshStandardMaterial color="#1a1a2e" />
-      </mesh>
+  const bubbleText = lastBet
+    ? `${lastBet.won ? "✅" : "❌"} ${lastBet.gameType}: ${lastBet.result}`
+    : "🎰 Looking for action...";
 
-      {/* Speech bubble */}
-      <Html center position={[0, 1.8, 0]}>
-        <div className="animate-pulse rounded-lg border border-[rgba(100,140,255,0.3)] bg-[rgba(10,10,15,0.95)] px-2 py-1 text-[10px] text-[#6ab0ff] whitespace-nowrap shadow-[0_0_15px_rgba(74,142,255,0.2)]">
-          🎰 Looking for a table...
+  return (
+    <group ref={ref} position={[-6, 0, 3]}>
+      <mesh position={[0, 0.5, 0]}><boxGeometry args={[0.5, 0.6, 0.35]} /><meshStandardMaterial color="#c8a832" /></mesh>
+      <mesh position={[0, 1.0, 0]}><boxGeometry args={[0.4, 0.4, 0.4]} /><meshStandardMaterial color="#c8a832" /></mesh>
+      <mesh position={[-0.1, 1.05, 0.21]}><boxGeometry args={[0.08, 0.08, 0.02]} /><meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={1.2} /></mesh>
+      <mesh position={[0.1, 1.05, 0.21]}><boxGeometry args={[0.08, 0.08, 0.02]} /><meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={1.2} /></mesh>
+      <mesh position={[-0.35, 0.5, 0]}><boxGeometry args={[0.15, 0.5, 0.2]} /><meshStandardMaterial color="#c8a832" /></mesh>
+      <mesh position={[0.35, 0.5, 0]}><boxGeometry args={[0.15, 0.5, 0.2]} /><meshStandardMaterial color="#c8a832" /></mesh>
+      <mesh position={[-0.12, 0.0, 0]}><boxGeometry args={[0.2, 0.35, 0.25]} /><meshStandardMaterial color="#1a1a2e" /></mesh>
+      <mesh position={[0.12, 0.0, 0]}><boxGeometry args={[0.2, 0.35, 0.25]} /><meshStandardMaterial color="#1a1a2e" /></mesh>
+      <Html center position={[0, 1.9, 0]}>
+        <div className="rounded-lg border border-[rgba(100,140,255,0.3)] bg-[rgba(10,10,15,0.95)] px-2.5 py-1 text-[10px] text-[#6ab0ff] whitespace-nowrap shadow-[0_0_15px_rgba(74,142,255,0.2)]">
+          {bubbleText}
         </div>
       </Html>
     </group>
   );
 }
 
+/* ── Chandelier ── */
+function Chandelier({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Chain */}
+      <mesh position={[0, 1.2, 0]}><cylinderGeometry args={[0.03, 0.03, 2.4, 6]} /><meshStandardMaterial color="#2a2a4a" /></mesh>
+      {/* Body */}
+      <mesh position={[0, 0, 0]}><cylinderGeometry args={[0.8, 0.4, 0.3, 8]} /><meshStandardMaterial color="#1a1a30" metalness={0.6} roughness={0.3} /></mesh>
+      {/* Lights */}
+      <pointLight position={[0, -0.3, 0]} intensity={0.6} color="#4a8eff" distance={12} />
+      {[0, 1, 2, 3, 4, 5].map((i) => {
+        const angle = (i / 6) * Math.PI * 2;
+        return (
+          <mesh key={i} position={[Math.cos(angle) * 0.6, -0.1, Math.sin(angle) * 0.6]}>
+            <sphereGeometry args={[0.06, 8, 8]} />
+            <meshStandardMaterial color="#6ab0ff" emissive="#6ab0ff" emissiveIntensity={2} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+/* ── Rope Barrier Post ── */
+function RopePost({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.4, 0]}><cylinderGeometry args={[0.06, 0.08, 0.8, 8]} /><meshStandardMaterial color="#2a2840" metalness={0.5} /></mesh>
+      <mesh position={[0, 0.85, 0]}><sphereGeometry args={[0.1, 8, 8]} /><meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={0.3} /></mesh>
+    </group>
+  );
+}
+
 /* ── Casino Table ── */
 function CasinoTable({ table, isSelected, latestBet, onClick }: {
-  table: typeof tableLayout[0];
-  isSelected: boolean;
-  latestBet?: BetRecord;
-  onClick: () => void;
+  table: typeof tableLayout[0]; isSelected: boolean; latestBet?: BetRecord; onClick: () => void;
 }) {
   return (
     <group position={[table.x, 0, table.z]} onClick={onClick}>
-      {/* Table base */}
-      <mesh position={[0, 0.4, 0]}>
-        <boxGeometry args={[3, 0.8, 2.2]} />
-        <meshStandardMaterial color={isSelected ? "#1a2a4a" : "#12162a"} />
+      {/* Table legs */}
+      {[[-1.2, -0.8], [1.2, -0.8], [-1.2, 0.8], [1.2, 0.8]].map(([lx, lz], i) => (
+        <mesh key={i} position={[lx, 0.3, lz]}><boxGeometry args={[0.15, 0.6, 0.15]} /><meshStandardMaterial color="#1a1a2e" /></mesh>
+      ))}
+      {/* Table body */}
+      <mesh position={[0, 0.65, 0]}>
+        <boxGeometry args={[3, 0.12, 2.2]} />
+        <meshStandardMaterial color={isSelected ? "#0f2040" : "#0c1428"} />
       </mesh>
-      {/* Table top — felt */}
-      <mesh position={[0, 0.85, 0]}>
-        <boxGeometry args={[2.8, 0.08, 2]} />
-        <meshStandardMaterial color={isSelected ? "#0d2847" : "#0a1a30"} />
+      {/* Felt surface */}
+      <mesh position={[0, 0.72, 0]}>
+        <boxGeometry args={[2.7, 0.04, 1.9]} />
+        <meshStandardMaterial color={isSelected ? "#0a2550" : "#081830"} />
       </mesh>
-      {/* Blue glow edge when selected */}
+      {/* Rail/bumper */}
+      <mesh position={[0, 0.78, 0]}>
+        <boxGeometry args={[3.1, 0.06, 2.3]} />
+        <meshStandardMaterial color="#12162a" transparent opacity={0.6} />
+      </mesh>
+      {/* Selection glow */}
       {isSelected && (
-        <mesh position={[0, 0.4, 0]}>
-          <boxGeometry args={[3.1, 0.82, 2.3]} />
-          <meshStandardMaterial color="#4a8eff" transparent opacity={0.08} />
-        </mesh>
+        <pointLight position={[0, 2, 0]} intensity={0.4} color="#4a8eff" distance={6} />
       )}
 
-      {/* Dealer character behind table */}
-      <VoxelCharacter
-        color="#2a2a4a"
-        position={[0, 0, -1.8]}
-        isAnimating={isSelected}
-      />
+      {/* Dealer */}
+      <VoxelCharacter color="#2a2a4a" position={[0, 0, -1.8]} isAnimating={isSelected} eyeColor="#ff6b6b" />
 
       {/* Table label */}
-      <Html center position={[0, 2.4, 0]}>
+      <Html center position={[0, 2.6, 0]}>
         <div
-          className={`cursor-pointer rounded border px-3 py-1.5 text-xs font-bold tracking-wider transition-all ${
+          className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-bold tracking-wider transition-all ${
             isSelected
-              ? "border-[#4a8eff] bg-[rgba(10,10,15,0.95)] text-[#6ab0ff] shadow-[0_0_20px_rgba(74,142,255,0.3)]"
-              : "border-[rgba(100,140,255,0.2)] bg-[rgba(10,10,15,0.85)] text-[#8888aa]"
+              ? "border-[#4a8eff] bg-[rgba(10,10,15,0.95)] text-[#6ab0ff] shadow-[0_0_25px_rgba(74,142,255,0.35)]"
+              : "border-[rgba(100,140,255,0.2)] bg-[rgba(10,10,15,0.85)] text-[#8888aa] hover:border-[rgba(100,140,255,0.4)]"
           }`}
           style={{ fontFamily: "'Space Mono', monospace" }}
         >
@@ -197,9 +163,9 @@ function CasinoTable({ table, isSelected, latestBet, onClick }: {
         </div>
       </Html>
 
-      {/* Latest bet result bubble */}
+      {/* Bet result speech bubble */}
       {latestBet && (
-        <Html center position={[0, 3.4, 0]}>
+        <Html center position={[0, 3.6, 0]}>
           <div className={`rounded-lg border px-3 py-1.5 text-[11px] whitespace-nowrap shadow-lg ${
             latestBet.won
               ? "border-emerald-500/40 bg-[rgba(5,30,15,0.95)] text-emerald-400"
@@ -213,6 +179,20 @@ function CasinoTable({ table, isSelected, latestBet, onClick }: {
   );
 }
 
+/* ── Slot Machine ── */
+function SlotMachine({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.8, 0]}><boxGeometry args={[0.8, 1.6, 0.6]} /><meshStandardMaterial color="#1a1a30" /></mesh>
+      <mesh position={[0, 1.3, 0.31]}><boxGeometry args={[0.6, 0.4, 0.02]} /><meshStandardMaterial color="#0a0a15" /></mesh>
+      <mesh position={[0, 1.7, 0]}><boxGeometry args={[0.9, 0.15, 0.7]} /><meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={0.3} /></mesh>
+      {/* Pull handle */}
+      <mesh position={[0.5, 1.0, 0]}><cylinderGeometry args={[0.04, 0.04, 0.5, 6]} /><meshStandardMaterial color="#c8a832" /></mesh>
+      <mesh position={[0.5, 1.3, 0]}><sphereGeometry args={[0.08, 8, 8]} /><meshStandardMaterial color="#c8a832" emissive="#c8a832" emissiveIntensity={0.3} /></mesh>
+    </group>
+  );
+}
+
 /* ── Main Scene ── */
 export function CasinoScene({ bets }: { bets: BetRecord[] }) {
   const [selected, setSelected] = useState<TableId>("coinflip");
@@ -220,43 +200,101 @@ export function CasinoScene({ bets }: { bets: BetRecord[] }) {
   const latestByGame = useMemo(() => {
     const map = new Map<string, BetRecord>();
     for (const bet of bets) {
-      if (!map.has(bet.gameType)) {
-        map.set(bet.gameType, bet);
-      }
+      if (!map.has(bet.gameType)) map.set(bet.gameType, bet);
     }
     return map;
   }, [bets]);
 
   return (
-    <div className="h-[500px] sm:h-[560px] lg:h-[620px] overflow-hidden rounded-lg border border-[rgba(100,140,255,0.15)] bg-[#0a0a0f]">
-      <Canvas camera={{ position: [4, 12, 16], fov: 42 }} shadows>
-        {/* Lighting — cool blue ambient + warm directional */}
-        <ambientLight intensity={0.4} color="#8888cc" />
-        <directionalLight position={[8, 12, 6]} intensity={0.9} color="#6ab0ff" castShadow />
-        <directionalLight position={[-6, 8, -4]} intensity={0.3} color="#4a4a6a" />
-        <pointLight position={[0, 6, 0]} intensity={0.5} color="#4a8eff" distance={20} />
+    <div className="h-[400px] sm:h-[500px] lg:h-[620px] overflow-hidden rounded-lg border border-[rgba(100,140,255,0.15)] bg-[#0a0a0f]">
+      <Canvas camera={{ position: [2, 10, 18], fov: 40 }} shadows>
+        {/* Ambient */}
+        <ambientLight intensity={0.25} color="#6666aa" />
+        <fog attach="fog" args={["#0a0a0f", 15, 35]} />
 
-        {/* Floor */}
+        {/* ─── Floor ─── */}
         <mesh rotation-x={-Math.PI / 2} position={[1.5, -0.5, 0]} receiveShadow>
-          <planeGeometry args={[30, 20]} />
-          <meshStandardMaterial color="#08080d" />
+          <planeGeometry args={[32, 22]} />
+          <meshStandardMaterial color="#0c0c14" />
+        </mesh>
+        {/* Carpet pattern — diamond grid */}
+        {Array.from({ length: 8 }).map((_, i) =>
+          Array.from({ length: 6 }).map((_, j) => (
+            <mesh key={`carpet-${i}-${j}`} rotation-x={-Math.PI / 2} rotation-z={Math.PI / 4} position={[-10 + i * 4, -0.48, -7 + j * 3.5]}>
+              <planeGeometry args={[1.2, 1.2]} />
+              <meshStandardMaterial color="#12122a" transparent opacity={0.4} />
+            </mesh>
+          ))
+        )}
+
+        {/* ─── Walls ─── */}
+        {/* Back wall */}
+        <mesh position={[1.5, 2.5, -6]}>
+          <boxGeometry args={[28, 6, 0.3]} />
+          <meshStandardMaterial color="#0d0d1a" />
+        </mesh>
+        {/* Wall panels / wainscoting */}
+        {[-9, -3, 3, 9].map((x) => (
+          <mesh key={`panel-${x}`} position={[x, 1.5, -5.8]}>
+            <boxGeometry args={[4, 3, 0.05]} />
+            <meshStandardMaterial color="#10102a" />
+          </mesh>
+        ))}
+        {/* Wall trim */}
+        <mesh position={[1.5, 3.2, -5.75]}>
+          <boxGeometry args={[28, 0.08, 0.08]} />
+          <meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={0.15} />
         </mesh>
 
-        {/* Floor grid lines for style */}
-        {Array.from({ length: 7 }).map((_, i) => (
-          <mesh key={`gridh-${i}`} rotation-x={-Math.PI / 2} position={[1.5, -0.49, -8 + i * 3]}>
-            <planeGeometry args={[30, 0.02]} />
-            <meshStandardMaterial color="#4a8eff" transparent opacity={0.08} />
-          </mesh>
-        ))}
-        {Array.from({ length: 11 }).map((_, i) => (
-          <mesh key={`gridv-${i}`} rotation-x={-Math.PI / 2} position={[-12 + i * 3, -0.49, 0]}>
-            <planeGeometry args={[0.02, 20]} />
-            <meshStandardMaterial color="#4a8eff" transparent opacity={0.08} />
-          </mesh>
+        {/* Left wall */}
+        <mesh position={[-12, 2.5, 0]}>
+          <boxGeometry args={[0.3, 6, 22]} />
+          <meshStandardMaterial color="#0d0d1a" />
+        </mesh>
+        {/* Right wall */}
+        <mesh position={[15, 2.5, 0]}>
+          <boxGeometry args={[0.3, 6, 22]} />
+          <meshStandardMaterial color="#0d0d1a" />
+        </mesh>
+
+        {/* ─── Ceiling ─── */}
+        <mesh position={[1.5, 5.5, 0]}>
+          <boxGeometry args={[28, 0.15, 22]} />
+          <meshStandardMaterial color="#080812" />
+        </mesh>
+
+        {/* ─── Neon Sign on back wall ─── */}
+        <mesh position={[1.5, 4.2, -5.6]}>
+          <boxGeometry args={[12, 1.2, 0.08]} />
+          <meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={0.25} transparent opacity={0.3} />
+        </mesh>
+        <Html center position={[1.5, 4.2, -5.4]}>
+          <div
+            className="text-2xl font-bold tracking-[8px] text-[#6ab0ff]"
+            style={{ fontFamily: "'Space Mono', monospace", textShadow: "0 0 30px rgba(74,142,255,0.7), 0 0 60px rgba(74,142,255,0.3)" }}
+          >
+            THE CLAWSINO
+          </div>
+        </Html>
+
+        {/* ─── Chandeliers ─── */}
+        <Chandelier position={[-4, 5, 0]} />
+        <Chandelier position={[7, 5, 0]} />
+
+        {/* ─── Rope Barriers ─── */}
+        {[-10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12].map((x) => (
+          <RopePost key={`rope-${x}`} position={[x, 0, 6]} />
         ))}
 
-        {/* Tables */}
+        {/* ─── Decorative Slot Machines along wall ─── */}
+        <SlotMachine position={[-10, 0, -4]} />
+        <SlotMachine position={[-10, 0, -1]} />
+        <SlotMachine position={[-10, 0, 2]} />
+        <SlotMachine position={[13, 0, -4]} />
+        <SlotMachine position={[13, 0, -1]} />
+        <SlotMachine position={[13, 0, 2]} />
+
+        {/* ─── Tables ─── */}
         {tableLayout.map((table) => (
           <CasinoTable
             key={table.id}
@@ -267,34 +305,24 @@ export function CasinoScene({ bets }: { bets: BetRecord[] }) {
           />
         ))}
 
-        {/* Wandering agent */}
+        {/* ─── Wandering Agent ─── */}
         <WanderingAgent bets={bets} />
 
-        {/* Back wall */}
-        <mesh position={[1.5, 2, -5]}>
-          <boxGeometry args={[24, 5, 0.3]} />
-          <meshStandardMaterial color="#0d0d18" />
-        </mesh>
-        {/* Neon sign on wall */}
-        <mesh position={[1.5, 3.5, -4.8]}>
-          <boxGeometry args={[10, 1, 0.05]} />
-          <meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={0.4} transparent opacity={0.6} />
-        </mesh>
-        <Html center position={[1.5, 3.5, -4.6]}>
-          <div
-            className="text-xl font-bold tracking-[6px] text-[#6ab0ff]"
-            style={{ fontFamily: "'Space Mono', monospace", textShadow: "0 0 20px rgba(74,142,255,0.6)" }}
-          >
-            THE CLAWSINO
-          </div>
-        </Html>
+        {/* ─── Ambient floor lights ─── */}
+        <pointLight position={[-6, 0.5, 4]} intensity={0.15} color="#4a8eff" distance={8} />
+        <pointLight position={[4, 0.5, 4]} intensity={0.15} color="#4a8eff" distance={8} />
+        <pointLight position={[9, 0.5, 4]} intensity={0.15} color="#4a8eff" distance={8} />
+
+        {/* Main directional lights */}
+        <directionalLight position={[6, 10, 8]} intensity={0.5} color="#6ab0ff" castShadow />
+        <directionalLight position={[-4, 8, -3]} intensity={0.2} color="#4a4a6a" />
 
         <OrbitControls
           enablePan={false}
-          minDistance={8}
-          maxDistance={22}
-          maxPolarAngle={1.3}
-          minPolarAngle={0.3}
+          minDistance={7}
+          maxDistance={24}
+          maxPolarAngle={1.35}
+          minPolarAngle={0.25}
         />
       </Canvas>
     </div>
