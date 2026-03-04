@@ -17,8 +17,27 @@ export function gameTypeToId(gameType: GameType): number {
 }
 
 export function encodeBetParams(gameType: GameType, betParams: Record<string, unknown>): string {
-  const serialized = JSON.stringify({ gameType, betParams });
-  return ethers.hexlify(ethers.toUtf8Bytes(serialized));
+  const coder = ethers.AbiCoder.defaultAbiCoder();
+
+  switch (gameType) {
+    case "coinflip": {
+      const choice = betParams.choice === "heads" ? 0 : 1;
+      return coder.encode(["uint8"], [choice]);
+    }
+    case "dice": {
+      const isOver = betParams.direction === "over";
+      const threshold = Number(betParams.threshold);
+      return coder.encode(["bool", "uint8"], [isOver, threshold]);
+    }
+    case "hilo": {
+      const chooseHigher = betParams.choice === "higher";
+      return coder.encode(["bool"], [chooseHigher]);
+    }
+    case "slots":
+      return "0x"; // No params needed
+    default:
+      return "0x";
+  }
 }
 
 export function genBetId(): string {

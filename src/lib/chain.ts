@@ -48,10 +48,11 @@ export async function placeBetOnChain(
   }
 
   try {
-    const tx = await contract.placeBetForAgent(gameType, betParamsEncoded, agentWallet);
+    const tx = await contract.placeBetForAgent(gameType, betParamsEncoded, agentWallet, { gasLimit: 500000 });
     const receipt = await tx.wait();
     return { txHash: receipt?.hash ?? tx.hash };
-  } catch {
+  } catch (err) {
+    console.error("On-chain bet failed:", err);
     // Fallback to pseudo hash if on-chain call fails
     return { txHash: toPseudoTxHash(`${Date.now()}|${agentWallet}|${gameType}|fallback`) };
   }
