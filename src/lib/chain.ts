@@ -1,0 +1,98 @@
+import { ethers } from "ethers";
+
+const USDC_ADDRESS = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+const USDC_DECIMALS = 6;
+const MIN_HOUSE_BALANCE_USDC = 2; // House must have >$2 to accept bets
+
+const ERC20_ABI = [
+  "function balanceOf(address owner) view returns (uint256)",
+  "function transfer(address to, uint256 value) returns (bool)"
+] as const;
+
+const PLACE_BET_ABI = [
+  "function placeBet(uint8 gameType, bytes betParams, address agentWallet) external returns (uint256)"
+] as const;
+
+export function getProvider() {
+  const rpc = process.env.BASE_RPC_URL;
+  if (!rpc) {
+    throw new Error("BASE_RPC_URL is not configured.");
+  }
+  return new ethers.JsonRpcProvider(rpc);
+}
+
+export function getSigner() {
+  const privateKey = process.env.PRIVATE_KEY;
+  if (!privateKey) {
+    throw new Error("PRIVATE_KEY is not configured.");
+  }
+  return new ethers.Wallet(privateKey, getProvider());
+}
+
+export function toPseudoTxHash(seed: string): string {
+  return ethers.keccak256(ethers.toUtf8Bytes(seed));
+}
+
+export async function placeBetOnChain(
+  gameType: number,
+  betParamsEncoded: string,
+  agentWallet: string
+): Promise<string> {
+  const contractAddress = process.env.HOUSE_CONTRACT_ADDRESS;
+  if (!contractAddress || contractAddress === "0x0000000000000000000000000000000000000000") {
+    return toPseudoTxHash(`${Date.now()}|${agentWallet}|${gameType}|oracle`);
+  }
+
+  const contract = new ethers.Contract(contractAddress, PLACE_BET_ABI, getSigner());
+  const tx = await contract.placeBet(gameType, betParamsEncoded, agentWallet);
+  const receipt = await tx.wait();
+  return receipt?.hash ?? tx.hash;
+}
+
+export async function sendPayoutTx(
+  recipient: string,
+  payoutUsdc: string,
+  betId: string
+): Promise<string> {
+  if (Number(payoutUsdc) <= 0) {
+    return toPseudoTxHash(`${betId}|payout|0`);
+  }
+  return toPseudoTxHash(`${betId}|${recipient}|${payoutUsdc}|payout`);
+}
+
+export async function getHouseBalanceUsdc(): Promise<number> {
+  try {
+    const houseAddress = process.env.HOUSE_CONTRACT_ADDRESS;
+    if (!houseAddress || houseAddress === "0x0000000000000000000000000000000000000000") {
+      // Dev mode — return fake balance
+      return 100;
+    }
+    const provider = getProvider();
+    const usdc = new ethers.Contract(USDC_ADDRESS, ERC20_ABI, provider);
+    const balance = await usdc.balanceOf(houseAddress);
+    return Number(ethers.formatUnits(balance, USDC_DECIMALS));
+  } catch {
+    return 0;
+  }
+}
+
+export async function isHouseOpen(): Promise<boolean> {
+  const balance = await getHouseBalanceUsdc();
+  return balance >= MIN_HOUSE_BALANCE_USDC;
+}
+
+export async function sendUsdcPayout(recipient: string, amountUsdc: number): Promise<string> {
+  if (amountUsdc <= 0) return toPseudoTxHash(`nopayout|${recipient}`);
+
+  const signer = getSigner();
+  const usdc = new ethers.Contract(USDC_ADDRESS, ERC20_ABI, signer);
+  const amount = ethers.parseUnits(amountUsdc.toFixed(USDC_DECIMALS), USDC_DECIMALS);
+  const tx = await usdc.transfer(recipient, amount);
+  const receipt = await tx.wait();
+  return receipt?.hash ?? tx.hash;
+}
+
+export function toBasescanTxUrl(hash: string): string {
+  const root = process.env.NEXT_PUBLIC_BASESCAN_URL || "https://basescan.org";
+  return `${root}/tx/${hash}`;
+}
