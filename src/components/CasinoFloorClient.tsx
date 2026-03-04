@@ -27,14 +27,17 @@ export function CasinoFloorClient() {
         const betsJson = (await betsRes.json()) as TablesResponse;
         const statsJson = (await statsRes.json()) as HouseStats;
         if (active) {
-          setBets(betsJson.items ?? []);
-          setStats(statsJson);
+          // Only update if we got real data (prevent flicker on slow RPC)
+          if (betsJson.items) setBets(betsJson.items);
+          if (statsJson.houseBalanceUsdc && statsJson.houseBalanceUsdc !== "0.0000") {
+            setStats(statsJson);
+          } else if (!stats) {
+            setStats(statsJson); // Allow first load even if zero
+          }
           setError(null);
         }
-      } catch (err) {
-        if (active) {
-          setError(err instanceof Error ? err.message : "Unknown error");
-        }
+      } catch {
+        // Silently ignore fetch errors — keep last good state
       }
     };
 
