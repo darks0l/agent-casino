@@ -1,5 +1,10 @@
 import { ethers } from "ethers";
-import { getProvider } from "@/lib/chain";
+
+// Use a dedicated RPC for log queries — public base RPC throttles getLogs
+function getLogsProvider() {
+  const rpc = process.env.BASE_LOGS_RPC_URL || "https://base-mainnet.public.blastapi.io";
+  return new ethers.JsonRpcProvider(rpc);
+}
 
 const CLAWSINO_ADDRESS = process.env.HOUSE_CONTRACT_ADDRESS || "0x7B0a6330121B26100D47BCcd5640cc6617F8adA7";
 
@@ -29,17 +34,19 @@ export async function getOnChainBets(limit = 50): Promise<OnChainBet[]> {
   }
 
   try {
-    const provider = getProvider();
+    const provider = getLogsProvider();
     const currentBlock = await provider.getBlockNumber();
     // Look back ~24h of blocks (Base = 2s blocks, ~43200 blocks/day)
     const fromBlock = Math.max(lastFetchBlock || (currentBlock - 43200), 0);
 
+    console.log(`[chain-history] Fetching logs from block ${fromBlock} to ${currentBlock} for ${CLAWSINO_ADDRESS}`);
     const logs = await provider.getLogs({
       address: CLAWSINO_ADDRESS,
       topics: [BET_SETTLED_TOPIC],
       fromBlock,
       toBlock: currentBlock,
     });
+    console.log(`[chain-history] Found ${logs.length} BetSettled events`);
 
     const newBets: OnChainBet[] = logs.map((log) => {
       const betId = BigInt(log.topics[1]).toString();
