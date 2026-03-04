@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
  * Agents call this first to know where/how to pay.
  */
 export async function GET(_request: NextRequest) {
-  const payTo = process.env.HOUSE_WALLET_ADDRESS || "0x3e6e304421993D7E95a77982E11C93610DD4fFC5";
+  const payTo = process.env.HOUSE_CONTRACT_ADDRESS || "0x7B0a6330121B26100D47BCcd5640cc6617F8adA7";
 
   return NextResponse.json({
     version: "x402-draft",
