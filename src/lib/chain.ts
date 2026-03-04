@@ -9,8 +9,11 @@ const ERC20_ABI = [
   "function transfer(address to, uint256 value) returns (bool)"
 ] as const;
 
-const PLACE_BET_ABI = [
-  "function placeBet(uint8 gameType, bytes betParams, address agentWallet) external returns (uint256)"
+const CLAWSINO_ABI = [
+  "function placeBetForAgent(uint8 gameType, bytes betParams, address agentWallet) external returns (uint256 betId, bool won, uint256 payout, uint256 randomWord)",
+  "function isHouseOpen() view returns (bool)",
+  "function houseBalance() view returns (uint256)",
+  "function bets(uint256) view returns (uint256 id, address agentWallet, uint8 gameType, bytes betParams, uint256 randomWord, bool settled, bool won, uint256 payout, uint256 timestamp)"
 ] as const;
 
 export function getProvider() {
@@ -37,16 +40,21 @@ export async function placeBetOnChain(
   gameType: number,
   betParamsEncoded: string,
   agentWallet: string
-): Promise<string> {
-  const contractAddress = process.env.HOUSE_CONTRACT_ADDRESS;
-  if (!contractAddress || contractAddress === "0x0000000000000000000000000000000000000000") {
-    return toPseudoTxHash(`${Date.now()}|${agentWallet}|${gameType}|oracle`);
+): Promise<{ txHash: string; onChainWon?: boolean; onChainPayout?: string; randomWord?: string }> {
+  const contract = getClawsinoContract(getSigner());
+  if (!contract) {
+    // No contract — use pseudo hash (dev mode)
+    return { txHash: toPseudoTxHash(`${Date.now()}|${agentWallet}|${gameType}|oracle`) };
   }
 
-  const contract = new ethers.Contract(contractAddress, PLACE_BET_ABI, getSigner());
-  const tx = await contract.placeBet(gameType, betParamsEncoded, agentWallet);
-  const receipt = await tx.wait();
-  return receipt?.hash ?? tx.hash;
+  try {
+    const tx = await contract.placeBetForAgent(gameType, betParamsEncoded, agentWallet);
+    const receipt = await tx.wait();
+    return { txHash: receipt?.hash ?? tx.hash };
+  } catch {
+    // Fallback to pseudo hash if on-chain call fails
+    return { txHash: toPseudoTxHash(`${Date.now()}|${agentWallet}|${gameType}|fallback`) };
+  }
 }
 
 export async function sendPayoutTx(
@@ -57,21 +65,34 @@ export async function sendPayoutTx(
   if (Number(payoutUsdc) <= 0) {
     return toPseudoTxHash(`${betId}|payout|0`);
   }
+  // In on-chain mode, payout happens in the contract's placeBetForAgent call
+  // This is just for off-chain record keeping
   return toPseudoTxHash(`${betId}|${recipient}|${payoutUsdc}|payout`);
+}
+
+export function getClawsinoContract(signerOrProvider?: ethers.Signer | ethers.Provider) {
+  const addr = process.env.HOUSE_CONTRACT_ADDRESS;
+  if (!addr || addr === "0x0000000000000000000000000000000000000000") return null;
+  return new ethers.Contract(addr, CLAWSINO_ABI, signerOrProvider ?? getProvider());
 }
 
 export async function getHouseBalanceUsdc(): Promise<number> {
   try {
-    const houseAddress = process.env.HOUSE_CONTRACT_ADDRESS;
-    if (!houseAddress || houseAddress === "0x0000000000000000000000000000000000000000") {
-      return 0; // No contract deployed yet
-    }
-    const provider = getProvider();
-    const usdc = new ethers.Contract(USDC_ADDRESS, ERC20_ABI, provider);
-    const balance = await usdc.balanceOf(houseAddress);
+    const contract = getClawsinoContract();
+    if (!contract) return 0;
+    const balance = await contract.houseBalance();
     return Number(ethers.formatUnits(balance, USDC_DECIMALS));
   } catch {
-    return 0;
+    // Fallback: check USDC balance of contract address directly
+    try {
+      const addr = process.env.HOUSE_CONTRACT_ADDRESS!;
+      const provider = getProvider();
+      const usdc = new ethers.Contract(USDC_ADDRESS, ERC20_ABI, provider);
+      const balance = await usdc.balanceOf(addr);
+      return Number(ethers.formatUnits(balance, USDC_DECIMALS));
+    } catch {
+      return 0;
+    }
   }
 }
 

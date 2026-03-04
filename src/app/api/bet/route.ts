@@ -29,7 +29,8 @@ export async function POST(request: NextRequest) {
     const gameOutcome = resolveGame(gameType, betParams);
 
     const encodedBetParams = encodeBetParams(gameType, betParams);
-    const oracleTxHash = await placeBetOnChain(gameTypeToId(gameType), encodedBetParams, agentWallet);
+    const chainResult = await placeBetOnChain(gameTypeToId(gameType), encodedBetParams, agentWallet);
+    const oracleTxHash = chainResult.txHash;
     const payoutAmount = (gameOutcome.payout * getBetAmountUsdc()).toFixed(4);
     const payoutTxHash = await sendPayoutTx(agentWallet, payoutAmount, oracleTxHash);
 
