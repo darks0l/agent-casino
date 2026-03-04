@@ -3,7 +3,8 @@ import { getProvider } from "@/lib/chain";
 
 const CLAWSINO_ADDRESS = process.env.HOUSE_CONTRACT_ADDRESS || "0x7B0a6330121B26100D47BCcd5640cc6617F8adA7";
 
-const BET_SETTLED_TOPIC = ethers.id("BetSettled(uint256,address,bool,uint256,uint256)");
+// BetSettled(uint256 indexed betId, address indexed agent, bool won, uint256 payout, uint256 randomWord)
+const BET_SETTLED_TOPIC = "0x5aea90e7aa82b6a51da6a455d6c373ccfa907c4e374feab59432482b21e728b9";
 
 type OnChainBet = {
   betId: string;
