@@ -30,6 +30,9 @@ export function Header() {
           <NavLink href="/">Floor</NavLink>
           <NavLink href="/docs">Docs</NavLink>
           <NavLink href="/stats">Stats</NavLink>
+          <a href="https://darksol.net" target="_blank" rel="noopener noreferrer" className="rounded border border-[rgba(100,140,255,0.15)] px-3 py-1.5 text-[#8888aa] uppercase tracking-wider text-xs font-body hover:text-[#6ab0ff] hover:border-[#4a8eff] hover:shadow-[0_0_20px_rgba(80,130,255,0.3)] transition-all">
+            🌑 darksol.net
+          </a>
         </nav>
       </div>
 
@@ -39,6 +42,9 @@ export function Header() {
           <NavLink href="/" onClick={() => setOpen(false)}>Floor</NavLink>
           <NavLink href="/docs" onClick={() => setOpen(false)}>Docs</NavLink>
           <NavLink href="/stats" onClick={() => setOpen(false)}>Stats</NavLink>
+          <a href="https://darksol.net" target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)} className="rounded border border-[rgba(100,140,255,0.15)] px-3 py-1.5 text-[#8888aa] uppercase tracking-wider text-xs font-body hover:text-[#6ab0ff] hover:border-[#4a8eff] hover:shadow-[0_0_20px_rgba(80,130,255,0.3)] transition-all">
+            🌑 darksol.net
+          </a>
         </nav>
       )}
     </header>
