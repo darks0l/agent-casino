@@ -11,10 +11,24 @@ type GameResult = {
   payout: number;
 };
 
+/**
+ * Cryptographically secure uniform random integer in [min, max].
+ * Uses rejection sampling to eliminate modulo bias that occurs when
+ * the random source range isn't evenly divisible by the target range.
+ * A single byte (0-255) mod 6 gives ~1.6% bias — unacceptable for a casino.
+ */
 function randomInt(min: number, max: number): number {
   const range = max - min + 1;
-  const byte = randomBytes(1)[0];
-  return min + (byte % range);
+  if (range <= 0 || range > 0x100000000) {
+    throw new Error(`randomInt: invalid range [${min}, ${max}]`);
+  }
+  // Largest multiple of `range` that fits in 32 bits
+  const limit = 0x100000000 - (0x100000000 % range);
+  let value: number;
+  do {
+    value = randomBytes(4).readUInt32BE(0);
+  } while (value >= limit);
+  return min + (value % range);
 }
 
 export function resolveGame(gameType: GameType, betParams: BetParams): GameResult {
