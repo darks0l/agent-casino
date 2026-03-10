@@ -16,6 +16,19 @@ const CLAWSINO_ABI = [
   "function bets(uint256) view returns (uint256 id, address agentWallet, uint8 gameType, bytes betParams, uint256 randomWord, bool settled, bool won, uint256 payout, uint256 timestamp)"
 ] as const;
 
+function appendDataSuffix(callData: string, suffix?: string): string {
+  if (!suffix) return callData;
+  const clean = suffix.startsWith("0x") ? suffix.slice(2) : suffix;
+  if (!/^[0-9a-fA-F]*$/.test(clean) || clean.length % 2 !== 0) {
+    throw new Error("Invalid BASE_8021_SUFFIX hex");
+  }
+  return `${callData}${clean}`;
+}
+
+function getBase8021Suffix(): string {
+  return process.env.BASE_8021_SUFFIX || process.env.BUILDER_CODE_SUFFIX || "";
+}
+
 export function getProvider() {
   const rpc = process.env.BASE_RPC_URL;
   if (!rpc) {
@@ -41,13 +54,32 @@ export async function placeBetOnChain(
   betParamsEncoded: string,
   agentWallet: string
 ): Promise<{ txHash: string; onChainWon?: boolean; onChainPayout?: string; randomWord?: string }> {
-  const contract = getClawsinoContract(getSigner());
+  const signer = getSigner();
+  const contract = getClawsinoContract(signer);
   if (!contract) {
     // No contract — use pseudo hash (dev mode)
     return { txHash: toPseudoTxHash(`${Date.now()}|${agentWallet}|${gameType}|oracle`) };
   }
 
   try {
+    const suffix = getBase8021Suffix();
+
+    if (suffix) {
+      // Optional ERC-8021 tagging without redeploying contracts: append suffix bytes to calldata.
+      const encoded = contract.interface.encodeFunctionData("placeBetForAgent", [
+        gameType,
+        betParamsEncoded,
+        agentWallet,
+      ]);
+      const tx = await signer.sendTransaction({
+        to: await contract.getAddress(),
+        data: appendDataSuffix(encoded, suffix),
+        gasLimit: 500000,
+      });
+      const receipt = await tx.wait();
+      return { txHash: receipt?.hash ?? tx.hash };
+    }
+
     const tx = await contract.placeBetForAgent(gameType, betParamsEncoded, agentWallet, { gasLimit: 500000 });
     const receipt = await tx.wait();
     return { txHash: receipt?.hash ?? tx.hash };
