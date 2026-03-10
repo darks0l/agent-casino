@@ -5,7 +5,12 @@ const nextConfig = {
   },
   images: {
     unoptimized: true
-  }
+  },
+  async rewrites() {
+    return [
+      { source: "/openapi.json", destination: "/api/openapi" },
+    ];
+  },
 };
 
 module.exports = nextConfig;
