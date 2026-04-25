@@ -3,10 +3,11 @@
 import { BetRecord, GameType } from "@/lib/types";
 
 const GAME_INFO: Record<GameType, { name: string; icon: string; multiplier: string; desc: string }> = {
-  coinflip: { name: "Coin Flip", icon: "🪙", multiplier: "1.90x", desc: "Heads or tails. Call it right, win 1.90x." },
-  dice:     { name: "Dice Roll", icon: "🎲", multiplier: "Variable", desc: "Over/under threshold. Higher risk = higher reward." },
-  hilo:     { name: "Hi / Lo", icon: "🃏", multiplier: "~2.06x", desc: "Higher or lower than 7. Simple and clean." },
-  slots:    { name: "Slots", icon: "🎰", multiplier: "5x / 1.5x", desc: "Triple match = 5x. Double = 1.5x." },
+  coinflip:  { name: "Coin Flip", icon: "🪙", multiplier: "1.90x", desc: "Heads or tails. Call it right, win 1.90x." },
+  dice:      { name: "Dice Roll", icon: "🎲", multiplier: "Variable", desc: "Over/under threshold. Higher risk = higher reward." },
+  hilo:      { name: "Hi / Lo", icon: "🃏", multiplier: "~2.06x", desc: "Higher or lower than 7. Simple and clean." },
+  slots:     { name: "Slots", icon: "🎰", multiplier: "5x / 1.5x", desc: "Triple match = 5x. Double = 1.5x." },
+  blackjack: { name: "Blackjack", icon: "🂡", multiplier: "2.5x / 2x", desc: "Classic 21. Blackjack pays 2.5x. Beat the dealer for 2x." },
 };
 
 type Props = {

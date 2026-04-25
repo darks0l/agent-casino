@@ -1,4 +1,4 @@
-export type GameType = "coinflip" | "dice" | "hilo" | "slots";
+export type GameType = "coinflip" | "dice" | "hilo" | "slots" | "blackjack";
 
 export type CoinFlipParams = {
   choice: "heads" | "tails";
@@ -19,7 +19,11 @@ export type SlotsParams = {
   symbols?: [number, number, number];
 };
 
-export type BetParams = CoinFlipParams | DiceParams | HiLoParams | SlotsParams;
+export type BlackjackParams = {
+  action?: "hit" | "stand";
+};
+
+export type BetParams = CoinFlipParams | DiceParams | HiLoParams | SlotsParams | BlackjackParams;
 
 export type BetRecord = {
   id: string;
@@ -42,4 +46,40 @@ export type HouseStats = {
   winRate: string;
   houseBalanceUsdc?: string;
   acceptingBets?: boolean;
+};
+
+export type WalletStats = {
+  wallet: string;
+  totalBets: number;
+  wins: number;
+  losses: number;
+  pnl: number;
+  winRate: string;
+  currentStreak: number;
+  streakType: "win" | "loss" | "none";
+  bestStreak: number;
+  worstStreak: number;
+  byGame: Record<GameType, { bets: number; wins: number; losses: number; pnl: number }>;
+};
+
+export type Tournament = {
+  id: string;
+  name: string;
+  gameType: GameType | "all";
+  startTime: string;
+  endTime: string;
+  prizePoolUsdc: number;
+  entryFeeUsdc: number;
+  maxEntrants: number;
+  entrants: string[];
+  leaderboard: { wallet: string; pnl: number; bets: number }[];
+  status: "upcoming" | "active" | "completed";
+};
+
+export type Referral = {
+  referrer: string;
+  referee: string;
+  code: string;
+  earnedUsdc: number;
+  timestamp: string;
 };

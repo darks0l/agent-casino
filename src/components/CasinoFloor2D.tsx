@@ -27,10 +27,11 @@ type WinNotification = {
 
 // Table hotspot positions (% of image dimensions)
 const TABLE_ZONES: Record<GameType, { x: number; y: number; w: number; h: number; label: string }> = {
-  coinflip: { x: 12, y: 55, w: 22, h: 28, label: "COIN FLIP" },
-  dice:     { x: 35, y: 18, w: 30, h: 30, label: "DICE" },
-  hilo:     { x: 62, y: 50, w: 22, h: 28, label: "HI / LO" },
-  slots:    { x: 68, y: 10, w: 22, h: 25, label: "SLOTS" },
+  coinflip:  { x: 12, y: 55, w: 22, h: 28, label: "COIN FLIP" },
+  dice:      { x: 35, y: 18, w: 30, h: 30, label: "DICE" },
+  hilo:      { x: 62, y: 50, w: 22, h: 28, label: "HI / LO" },
+  slots:     { x: 68, y: 10, w: 22, h: 25, label: "SLOTS" },
+  blackjack: { x: 5, y: 18, w: 25, h: 28, label: "BLACKJACK" },
 };
 
 // Seat positions around each table (% coords)
@@ -50,6 +51,10 @@ const TABLE_SEATS: Record<GameType, { x: number; y: number }[]> = {
   slots: [
     { x: 72, y: 14 }, { x: 78, y: 14 }, { x: 84, y: 14 },
     { x: 72, y: 26 }, { x: 78, y: 26 }, { x: 84, y: 26 },
+  ],
+  blackjack: [
+    { x: 10, y: 22 }, { x: 16, y: 26 }, { x: 22, y: 22 },
+    { x: 10, y: 36 }, { x: 16, y: 40 }, { x: 22, y: 36 },
   ],
 };
 

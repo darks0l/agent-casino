@@ -26,13 +26,16 @@ export function Header() {
         </button>
 
         {/* Desktop nav */}
-        <nav className="hidden sm:flex items-center gap-3">
+        <nav className="hidden sm:flex items-center gap-3 flex-wrap">
           <NavLink href="/">Floor</NavLink>
           <NavLink href="/docs">Docs</NavLink>
           <NavLink href="/stats">Stats</NavLink>
-          <a href="https://darksol.net" target="_blank" rel="noopener noreferrer" className="rounded border border-[rgba(100,140,255,0.15)] px-3 py-1.5 text-[#8888aa] uppercase tracking-wider text-xs font-body hover:text-[#6ab0ff] hover:border-[#4a8eff] hover:shadow-[0_0_20px_rgba(80,130,255,0.3)] transition-all">
-            🌑 darksol.net
-          </a>
+          <ExternalLink href="https://darksol.net/terminal">🖥️ Terminal</ExternalLink>
+          <ExternalLink href="https://acp.darksol.net/cards">💳 Cards</ExternalLink>
+          <ExternalLink href="https://acp.darksol.net/oracle">🎲 Oracle</ExternalLink>
+          <ExternalLink href="https://facilitator.darksol.net">🤝 Facilitator</ExternalLink>
+          <ExternalLink href="https://builders.darksol.net">◆ Builders</ExternalLink>
+          <ExternalLink href="https://darksol.net">🌑 darksol.net</ExternalLink>
         </nav>
       </div>
 
@@ -42,9 +45,12 @@ export function Header() {
           <NavLink href="/" onClick={() => setOpen(false)}>Floor</NavLink>
           <NavLink href="/docs" onClick={() => setOpen(false)}>Docs</NavLink>
           <NavLink href="/stats" onClick={() => setOpen(false)}>Stats</NavLink>
-          <a href="https://darksol.net" target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)} className="rounded border border-[rgba(100,140,255,0.15)] px-3 py-1.5 text-[#8888aa] uppercase tracking-wider text-xs font-body hover:text-[#6ab0ff] hover:border-[#4a8eff] hover:shadow-[0_0_20px_rgba(80,130,255,0.3)] transition-all">
-            🌑 darksol.net
-          </a>
+          <ExternalLink href="https://darksol.net/terminal" onClick={() => setOpen(false)}>🖥️ Terminal</ExternalLink>
+          <ExternalLink href="https://acp.darksol.net/cards" onClick={() => setOpen(false)}>💳 Cards</ExternalLink>
+          <ExternalLink href="https://acp.darksol.net/oracle" onClick={() => setOpen(false)}>🎲 Oracle</ExternalLink>
+          <ExternalLink href="https://facilitator.darksol.net" onClick={() => setOpen(false)}>🤝 Facilitator</ExternalLink>
+          <ExternalLink href="https://builders.darksol.net" onClick={() => setOpen(false)}>◆ Builders</ExternalLink>
+          <ExternalLink href="https://darksol.net" onClick={() => setOpen(false)}>🌑 darksol.net</ExternalLink>
         </nav>
       )}
     </header>
@@ -60,5 +66,19 @@ function NavLink({ href, children, onClick }: { href: string; children: React.Re
     >
       {children}
     </Link>
+  );
+}
+
+function ExternalLink({ href, children, onClick }: { href: string; children: React.ReactNode; onClick?: () => void }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={onClick}
+      className="rounded border border-[rgba(100,140,255,0.15)] px-3 py-1.5 text-[#8888aa] uppercase tracking-wider text-xs font-body hover:text-[#6ab0ff] hover:border-[#4a8eff] hover:shadow-[0_0_20px_rgba(80,130,255,0.3)] transition-all"
+    >
+      {children}
+    </a>
   );
 }

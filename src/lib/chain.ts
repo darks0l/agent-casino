@@ -13,7 +13,8 @@ const CLAWSINO_ABI = [
   "function placeBetForAgent(uint8 gameType, bytes betParams, address agentWallet) external returns (uint256 betId, bool won, uint256 payout, uint256 randomWord)",
   "function isHouseOpen() view returns (bool)",
   "function houseBalance() view returns (uint256)",
-  "function bets(uint256) view returns (uint256 id, address agentWallet, uint8 gameType, bytes betParams, uint256 randomWord, bool settled, bool won, uint256 payout, uint256 timestamp)"
+  "function bets(uint256) view returns (uint256 id, address agentWallet, uint8 gameType, bytes betParams, uint256 randomWord, bool settled, bool won, uint256 payout, uint256 timestamp)",
+  "event BetSettled(uint256 indexed betId, address indexed agent, bool won, uint256 payout, uint256 randomWord)"
 ] as const;
 
 function appendDataSuffix(callData: string, suffix?: string): string {
@@ -49,23 +50,54 @@ export function toPseudoTxHash(seed: string): string {
   return ethers.keccak256(ethers.toUtf8Bytes(seed));
 }
 
+export type OnChainBetResult = {
+  txHash: string;
+  betId?: string;
+  onChainWon?: boolean;
+  onChainPayout?: string;
+  randomWord?: string;
+};
+
+function parseBetSettledFromReceipt(
+  contract: ethers.Contract,
+  receipt: ethers.TransactionReceipt | null
+): Omit<OnChainBetResult, "txHash"> {
+  if (!receipt) return {};
+
+  for (const log of receipt.logs) {
+    try {
+      const parsed = contract.interface.parseLog(log);
+      if (parsed?.name !== "BetSettled") continue;
+      const [betId, , won, payout, randomWord] = parsed.args;
+      return {
+        betId: betId.toString(),
+        onChainWon: won,
+        onChainPayout: ethers.formatUnits(payout, USDC_DECIMALS),
+        randomWord: randomWord.toString(),
+      };
+    } catch {
+      // ignore unrelated logs
+    }
+  }
+
+  return {};
+}
+
 export async function placeBetOnChain(
   gameType: number,
   betParamsEncoded: string,
   agentWallet: string
-): Promise<{ txHash: string; onChainWon?: boolean; onChainPayout?: string; randomWord?: string }> {
+): Promise<OnChainBetResult> {
   const signer = getSigner();
   const contract = getClawsinoContract(signer);
   if (!contract) {
-    // No contract — use pseudo hash (dev mode)
-    return { txHash: toPseudoTxHash(`${Date.now()}|${agentWallet}|${gameType}|oracle`) };
+    throw new Error("HOUSE_CONTRACT_ADDRESS is not configured.");
   }
 
   try {
     const suffix = getBase8021Suffix();
 
     if (suffix) {
-      // Optional ERC-8021 tagging without redeploying contracts: append suffix bytes to calldata.
       const encoded = contract.interface.encodeFunctionData("placeBetForAgent", [
         gameType,
         betParamsEncoded,
@@ -77,16 +109,21 @@ export async function placeBetOnChain(
         gasLimit: 500000,
       });
       const receipt = await tx.wait();
-      return { txHash: receipt?.hash ?? tx.hash };
+      return {
+        txHash: receipt?.hash ?? tx.hash,
+        ...parseBetSettledFromReceipt(contract, receipt),
+      };
     }
 
     const tx = await contract.placeBetForAgent(gameType, betParamsEncoded, agentWallet, { gasLimit: 500000 });
     const receipt = await tx.wait();
-    return { txHash: receipt?.hash ?? tx.hash };
+    return {
+      txHash: receipt?.hash ?? tx.hash,
+      ...parseBetSettledFromReceipt(contract, receipt),
+    };
   } catch (err) {
     console.error("On-chain bet failed:", err);
-    // Fallback to pseudo hash if on-chain call fails
-    return { txHash: toPseudoTxHash(`${Date.now()}|${agentWallet}|${gameType}|fallback`) };
+    throw err instanceof Error ? err : new Error("On-chain bet failed");
   }
 }
 
@@ -98,9 +135,8 @@ export async function sendPayoutTx(
   if (Number(payoutUsdc) <= 0) {
     return toPseudoTxHash(`${betId}|payout|0`);
   }
-  // In on-chain mode, payout happens in the contract's placeBetForAgent call
-  // This is just for off-chain record keeping
-  return toPseudoTxHash(`${betId}|${recipient}|${payoutUsdc}|payout`);
+  // In on-chain mode, payout happens in the contract transaction itself.
+  return toPseudoTxHash(`${betId}|${recipient}|${payoutUsdc}|payout-record`);
 }
 
 export function getClawsinoContract(signerOrProvider?: ethers.Signer | ethers.Provider) {

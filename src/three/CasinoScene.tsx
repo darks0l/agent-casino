@@ -1,329 +1,362 @@
 "use client";
 
 import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls, Html } from "@react-three/drei";
-import { useMemo, useRef, useState } from "react";
-import { BetRecord } from "@/lib/types";
+import { Html, OrbitControls } from "@react-three/drei";
+import { memo, useMemo, useRef } from "react";
+import { BetRecord, GameType } from "@/lib/types";
 import * as THREE from "three";
 
-type TableId = "coinflip" | "dice" | "hilo" | "slots";
+type TableId = GameType;
+type SceneAgentStatus = "walking" | "playing" | "won" | "lost";
 
-const tableLayout: Array<{ id: TableId; x: number; z: number; label: string; emoji: string }> = [
-  { id: "coinflip", x: -6, z: -1, label: "Coin Flip", emoji: "🪙" },
-  { id: "dice", x: -1, z: -1, label: "Dice", emoji: "🎲" },
-  { id: "hilo", x: 4, z: -1, label: "Hi-Lo", emoji: "🃏" },
-  { id: "slots", x: 9, z: -1, label: "Slots", emoji: "🎰" },
+type SceneAgent = {
+  id: string;
+  label: string;
+  color: string;
+  glow: string;
+  tableId: TableId;
+  seatIndex: number;
+  start: [number, number, number];
+  target: [number, number, number];
+  status: SceneAgentStatus;
+  note: string;
+  isDemo?: boolean;
+};
+
+const tableLayout: Array<{ id: TableId; x: number; z: number; label: string; emoji: string; accent: string }> = [
+  { id: "coinflip", x: -8, z: -1, label: "Coin Flip", emoji: "🪙", accent: "#fbbf24" },
+  { id: "dice", x: -3, z: -1, label: "Dice", emoji: "🎲", accent: "#38bdf8" },
+  { id: "blackjack", x: 2, z: -1, label: "Blackjack", emoji: "🂡", accent: "#22c55e" },
+  { id: "hilo", x: 7, z: -1, label: "Hi-Lo", emoji: "🃏", accent: "#a78bfa" },
+  { id: "slots", x: 12, z: -1, label: "Slots", emoji: "🎰", accent: "#fb7185" },
 ];
 
-/* ── Voxel Character ── */
-function VoxelCharacter({ color, position, isAnimating, eyeColor = "#6ab0ff" }: {
-  color: string; position: [number, number, number]; isAnimating?: boolean; eyeColor?: string;
-}) {
-  const ref = useRef<THREE.Group>(null);
-  useFrame(({ clock }) => {
-    if (ref.current && isAnimating) {
-      ref.current.position.y = position[1] + Math.sin(clock.elapsedTime * 2) * 0.06;
-    }
-  });
+const tableSeatOffsets: Record<TableId, Array<[number, number, number]>> = {
+  coinflip: [[-1.15, 0, 2.05], [0, 0, 2.25], [1.15, 0, 2.05], [-1.55, 0, 1.1], [1.55, 0, 1.1]],
+  dice: [[-1.15, 0, 2.05], [0, 0, 2.25], [1.15, 0, 2.05], [-1.55, 0, 1.1], [1.55, 0, 1.1]],
+  blackjack: [[-1.15, 0, 2.05], [0, 0, 2.25], [1.15, 0, 2.05], [-1.55, 0, 1.1], [1.55, 0, 1.1]],
+  hilo: [[-1.15, 0, 2.05], [0, 0, 2.25], [1.15, 0, 2.05], [-1.55, 0, 1.1], [1.55, 0, 1.1]],
+  slots: [[-1.15, 0, 2.05], [0, 0, 2.25], [1.15, 0, 2.05], [-1.55, 0, 1.1], [1.55, 0, 1.1]],
+};
 
-  return (
-    <group ref={ref} position={position}>
-      <mesh position={[0, 0.5, 0]}><boxGeometry args={[0.5, 0.6, 0.35]} /><meshStandardMaterial color={color} /></mesh>
-      <mesh position={[0, 1.0, 0]}><boxGeometry args={[0.4, 0.4, 0.4]} /><meshStandardMaterial color={color} /></mesh>
-      <mesh position={[-0.1, 1.05, 0.21]}><boxGeometry args={[0.08, 0.08, 0.02]} /><meshStandardMaterial color={eyeColor} emissive={eyeColor} emissiveIntensity={0.8} /></mesh>
-      <mesh position={[0.1, 1.05, 0.21]}><boxGeometry args={[0.08, 0.08, 0.02]} /><meshStandardMaterial color={eyeColor} emissive={eyeColor} emissiveIntensity={0.8} /></mesh>
-      <mesh position={[-0.35, 0.5, 0]}><boxGeometry args={[0.15, 0.5, 0.2]} /><meshStandardMaterial color={color} /></mesh>
-      <mesh position={[0.35, 0.5, 0]}><boxGeometry args={[0.15, 0.5, 0.2]} /><meshStandardMaterial color={color} /></mesh>
-      <mesh position={[-0.12, 0.0, 0]}><boxGeometry args={[0.2, 0.35, 0.25]} /><meshStandardMaterial color="#1a1a2e" /></mesh>
-      <mesh position={[0.12, 0.0, 0]}><boxGeometry args={[0.2, 0.35, 0.25]} /><meshStandardMaterial color="#1a1a2e" /></mesh>
-    </group>
-  );
+const statusTone: Record<SceneAgentStatus, { label: string; ring: string; text: string }> = {
+  walking: { label: "Walking", ring: "rgba(96,165,250,0.5)", text: "#93c5fd" },
+  playing: { label: "Playing", ring: "rgba(250,204,21,0.5)", text: "#fde047" },
+  won: { label: "Won", ring: "rgba(74,222,128,0.5)", text: "#4ade80" },
+  lost: { label: "Lost", ring: "rgba(248,113,113,0.5)", text: "#f87171" },
+};
+
+const demoAgents: Array<Omit<SceneAgent, "seatIndex"> & { seatIndex: number }> = [
+  {
+    id: "house-runner-1",
+    label: "House Alpha",
+    color: "#fbbf24",
+    glow: "#f59e0b",
+    tableId: "coinflip",
+    seatIndex: 0,
+    start: [-11, 0, 6],
+    target: [-9.15, 0, 1.05],
+    status: "walking",
+    note: "patrolling the pit",
+    isDemo: true,
+  },
+  {
+    id: "house-runner-2",
+    label: "House Delta",
+    color: "#22c55e",
+    glow: "#16a34a",
+    tableId: "blackjack",
+    seatIndex: 1,
+    start: [4, 0, 7],
+    target: [2, 0, 1.25],
+    status: "playing",
+    note: "running house hands",
+    isDemo: true,
+  },
+  {
+    id: "house-runner-3",
+    label: "House Sigma",
+    color: "#38bdf8",
+    glow: "#0ea5e9",
+    tableId: "slots",
+    seatIndex: 2,
+    start: [15, 0, 6],
+    target: [13.15, 0, 1.05],
+    status: "won",
+    note: "demo jackpot loop",
+    isDemo: true,
+  },
+];
+
+function shortWallet(wallet: string) {
+  return `${wallet.slice(0, 6)}…${wallet.slice(-4)}`;
 }
 
-/* ── Wandering Agent ── */
-function WanderingAgent({ bets }: { bets: BetRecord[] }) {
+function walletColor(wallet: string) {
+  const seed = parseInt(wallet.slice(2, 8), 16);
+  const hue = seed % 360;
+  return `hsl(${hue} 85% 65%)`;
+}
+
+function buildAgents(bets: BetRecord[]) {
+  const recent = [...bets]
+    .sort((a, b) => +new Date(b.timestamp) - +new Date(a.timestamp))
+    .slice(0, 18);
+
+  const seen = new Set<string>();
+  const agents: SceneAgent[] = [];
+
+  recent.forEach((bet, index) => {
+    if (seen.has(bet.agentWallet)) return;
+    seen.add(bet.agentWallet);
+
+    const layout = tableLayout.find((table) => table.id === bet.gameType);
+    if (!layout) return;
+
+    const seats = tableSeatOffsets[bet.gameType];
+    const seatIndex = index % seats.length;
+    const [sx, sy, sz] = seats[seatIndex];
+    const ageMs = Date.now() - +new Date(bet.timestamp);
+    const fresh = ageMs < 18_000;
+    const status: SceneAgentStatus = fresh ? (bet.won ? "won" : "lost") : ageMs < 60_000 ? "playing" : "walking";
+    const startX = -11 + (index % 6) * 5;
+    const startZ = 7 + Math.floor(index / 6) * 0.45;
+
+    agents.push({
+      id: bet.id,
+      label: shortWallet(bet.agentWallet),
+      color: walletColor(bet.agentWallet),
+      glow: layout.accent,
+      tableId: bet.gameType,
+      seatIndex,
+      start: status === "walking" ? [startX, 0, startZ] : [layout.x + sx * 0.4, sy, layout.z + sz * 0.4],
+      target: [layout.x + sx, sy, layout.z + sz],
+      status,
+      note: fresh ? `${bet.result} · ${bet.won ? `+${bet.payoutAmount}` : "-1.00"} USDC` : `at ${layout.label}`,
+    });
+  });
+
+  return [...agents, ...demoAgents];
+}
+
+const AgentAvatar = memo(function AgentAvatar({ agent }: { agent: SceneAgent }) {
   const ref = useRef<THREE.Group>(null);
-  const targetRef = useRef(0);
-  const posRef = useRef(new THREE.Vector3(-6, 0, 3));
-  const lastBet = bets[0];
+  const start = useMemo(() => new THREE.Vector3(...agent.start), [agent.start]);
+  const target = useMemo(() => new THREE.Vector3(...agent.target), [agent.target]);
+  const detail = statusTone[agent.status];
 
   useFrame(({ clock }) => {
     if (!ref.current) return;
-    const tableIdx = Math.floor(clock.elapsedTime / 5) % tableLayout.length;
-    targetRef.current = tableIdx;
-    const target = tableLayout[targetRef.current];
-    const dest = new THREE.Vector3(target.x, 0, target.z + 2.8);
-    posRef.current.lerp(dest, 0.012);
-    ref.current.position.copy(posRef.current);
-    ref.current.position.y = Math.sin(clock.elapsedTime * 3.5) * 0.05;
-    const dir = dest.clone().sub(posRef.current);
-    if (dir.length() > 0.1) ref.current.rotation.y = Math.atan2(dir.x, dir.z);
+    const bob = 0.06 + (agent.isDemo ? 0.02 : 0);
+    const moveSpeed = agent.status === "walking" ? 0.018 : 0.09;
+    start.lerp(target, moveSpeed);
+    ref.current.position.set(start.x, 0.05 + Math.sin(clock.elapsedTime * 3 + agent.seatIndex) * bob, start.z);
+    const dx = target.x - start.x;
+    const dz = target.z - start.z;
+    if (Math.abs(dx) + Math.abs(dz) > 0.05) ref.current.rotation.y = Math.atan2(dx, dz);
   });
 
-  const bubbleText = lastBet
-    ? `${lastBet.won ? "✅" : "❌"} ${lastBet.gameType}: ${lastBet.result}`
-    : "🎰 Looking for action...";
-
   return (
-    <group ref={ref} position={[-6, 0, 3]}>
-      <mesh position={[0, 0.5, 0]}><boxGeometry args={[0.5, 0.6, 0.35]} /><meshStandardMaterial color="#c8a832" /></mesh>
-      <mesh position={[0, 1.0, 0]}><boxGeometry args={[0.4, 0.4, 0.4]} /><meshStandardMaterial color="#c8a832" /></mesh>
-      <mesh position={[-0.1, 1.05, 0.21]}><boxGeometry args={[0.08, 0.08, 0.02]} /><meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={1.2} /></mesh>
-      <mesh position={[0.1, 1.05, 0.21]}><boxGeometry args={[0.08, 0.08, 0.02]} /><meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={1.2} /></mesh>
-      <mesh position={[-0.35, 0.5, 0]}><boxGeometry args={[0.15, 0.5, 0.2]} /><meshStandardMaterial color="#c8a832" /></mesh>
-      <mesh position={[0.35, 0.5, 0]}><boxGeometry args={[0.15, 0.5, 0.2]} /><meshStandardMaterial color="#c8a832" /></mesh>
-      <mesh position={[-0.12, 0.0, 0]}><boxGeometry args={[0.2, 0.35, 0.25]} /><meshStandardMaterial color="#1a1a2e" /></mesh>
-      <mesh position={[0.12, 0.0, 0]}><boxGeometry args={[0.2, 0.35, 0.25]} /><meshStandardMaterial color="#1a1a2e" /></mesh>
-      <Html center position={[0, 1.9, 0]}>
-        <div className="rounded-lg border border-[rgba(100,140,255,0.3)] bg-[rgba(10,10,15,0.95)] px-2.5 py-1 text-[10px] text-[#6ab0ff] whitespace-nowrap shadow-[0_0_15px_rgba(74,142,255,0.2)]">
-          {bubbleText}
+    <group ref={ref}>
+      <mesh position={[0, 0.52, 0]}>
+        <boxGeometry args={[0.46, 0.62, 0.34]} />
+        <meshStandardMaterial color={agent.color} emissive={agent.color} emissiveIntensity={0.18} />
+      </mesh>
+      <mesh position={[0, 0.98, 0]}>
+        <boxGeometry args={[0.38, 0.38, 0.38]} />
+        <meshStandardMaterial color={agent.color} emissive={agent.color} emissiveIntensity={0.12} />
+      </mesh>
+      <mesh position={[0, 0.08, 0]} rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[0.22, 0.34, 24]} />
+        <meshBasicMaterial color={detail.text} transparent opacity={0.7} />
+      </mesh>
+      <Html center position={[0, 1.65, 0]} distanceFactor={13}>
+        <div className="pointer-events-none min-w-[100px] rounded-lg border border-white/10 bg-[rgba(7,9,18,0.92)] px-2 py-1 text-center shadow-[0_0_18px_rgba(0,0,0,0.35)]">
+          <div className="text-[10px] font-semibold text-white">{agent.label}</div>
+          <div className="text-[9px]" style={{ color: detail.text }}>{detail.label}</div>
+          <div className="text-[9px] text-[#94a3b8]">{agent.note}</div>
         </div>
       </Html>
     </group>
   );
-}
+});
 
-/* ── Chandelier ── */
-function Chandelier({ position }: { position: [number, number, number] }) {
-  return (
-    <group position={position}>
-      {/* Chain */}
-      <mesh position={[0, 1.2, 0]}><cylinderGeometry args={[0.03, 0.03, 2.4, 6]} /><meshStandardMaterial color="#2a2a4a" /></mesh>
-      {/* Body */}
-      <mesh position={[0, 0, 0]}><cylinderGeometry args={[0.8, 0.4, 0.3, 8]} /><meshStandardMaterial color="#1a1a30" metalness={0.6} roughness={0.3} /></mesh>
-      {/* Lights */}
-      <pointLight position={[0, -0.3, 0]} intensity={0.6} color="#4a8eff" distance={12} />
-      {[0, 1, 2, 3, 4, 5].map((i) => {
-        const angle = (i / 6) * Math.PI * 2;
-        return (
-          <mesh key={i} position={[Math.cos(angle) * 0.6, -0.1, Math.sin(angle) * 0.6]}>
-            <sphereGeometry args={[0.06, 8, 8]} />
-            <meshStandardMaterial color="#6ab0ff" emissive="#6ab0ff" emissiveIntensity={2} />
-          </mesh>
-        );
-      })}
-    </group>
-  );
-}
-
-/* ── Rope Barrier Post ── */
-function RopePost({ position }: { position: [number, number, number] }) {
-  return (
-    <group position={position}>
-      <mesh position={[0, 0.4, 0]}><cylinderGeometry args={[0.06, 0.08, 0.8, 8]} /><meshStandardMaterial color="#2a2840" metalness={0.5} /></mesh>
-      <mesh position={[0, 0.85, 0]}><sphereGeometry args={[0.1, 8, 8]} /><meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={0.3} /></mesh>
-    </group>
-  );
-}
-
-/* ── Casino Table ── */
-function CasinoTable({ table, isSelected, latestBet, onClick }: {
-  table: typeof tableLayout[0]; isSelected: boolean; latestBet?: BetRecord; onClick: () => void;
+const TableHotspot = memo(function TableHotspot({
+  table,
+  selected,
+  activeCount,
+  latestBet,
+  onSelect,
+}: {
+  table: (typeof tableLayout)[number];
+  selected: boolean;
+  activeCount: number;
+  latestBet?: BetRecord;
+  onSelect: (tableId: TableId) => void;
 }) {
   return (
-    <group position={[table.x, 0, table.z]} onClick={onClick}>
-      {/* Table legs */}
-      {[[-1.2, -0.8], [1.2, -0.8], [-1.2, 0.8], [1.2, 0.8]].map(([lx, lz], i) => (
-        <mesh key={i} position={[lx, 0.3, lz]}><boxGeometry args={[0.15, 0.6, 0.15]} /><meshStandardMaterial color="#1a1a2e" /></mesh>
-      ))}
-      {/* Table body */}
-      <mesh position={[0, 0.65, 0]}>
-        <boxGeometry args={[3, 0.12, 2.2]} />
-        <meshStandardMaterial color={isSelected ? "#0f2040" : "#0c1428"} />
+    <group position={[table.x, 0, table.z]} onClick={() => onSelect(table.id)}>
+      <mesh position={[0, 0.48, 0]} receiveShadow castShadow>
+        <cylinderGeometry args={[1.8, 1.95, 0.22, 24]} />
+        <meshStandardMaterial color={selected ? "#12345a" : "#09111f"} roughness={0.6} metalness={0.15} />
       </mesh>
-      {/* Felt surface */}
-      <mesh position={[0, 0.72, 0]}>
-        <boxGeometry args={[2.7, 0.04, 1.9]} />
-        <meshStandardMaterial color={isSelected ? "#0a2550" : "#081830"} />
+      <mesh position={[0, 0.62, 0]} receiveShadow>
+        <cylinderGeometry args={[1.45, 1.52, 0.08, 24]} />
+        <meshStandardMaterial color={selected ? table.accent : "#0f2744"} emissive={table.accent} emissiveIntensity={selected ? 0.3 : 0.12} />
       </mesh>
-      {/* Rail/bumper */}
-      <mesh position={[0, 0.78, 0]}>
-        <boxGeometry args={[3.1, 0.06, 2.3]} />
-        <meshStandardMaterial color="#12162a" transparent opacity={0.6} />
+      <mesh position={[0, 0.84, -1.55]}>
+        <boxGeometry args={[1.4, 0.5, 0.2]} />
+        <meshStandardMaterial color="#101827" />
       </mesh>
-      {/* Selection glow */}
-      {isSelected && (
-        <pointLight position={[0, 2, 0]} intensity={0.4} color="#4a8eff" distance={6} />
-      )}
-
-      {/* Dealer */}
-      <VoxelCharacter color="#2a2a4a" position={[0, 0, -1.8]} isAnimating={isSelected} eyeColor="#ff6b6b" />
-
-      {/* Table label */}
-      <Html center position={[0, 2.6, 0]}>
-        <div
-          className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-bold tracking-wider transition-all ${
-            isSelected
-              ? "border-[#4a8eff] bg-[rgba(10,10,15,0.95)] text-[#6ab0ff] shadow-[0_0_25px_rgba(74,142,255,0.35)]"
-              : "border-[rgba(100,140,255,0.2)] bg-[rgba(10,10,15,0.85)] text-[#8888aa] hover:border-[rgba(100,140,255,0.4)]"
-          }`}
-          style={{ fontFamily: "'Space Mono', monospace" }}
+      <Html center position={[0, 2.35, 0]} distanceFactor={11}>
+        <button
+          type="button"
+          onClick={() => onSelect(table.id)}
+          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold tracking-wide transition ${selected ? "border-[#6ab0ff] bg-[rgba(8,14,28,0.95)] text-[#dbeafe] shadow-[0_0_24px_rgba(74,142,255,0.35)]" : "border-white/10 bg-[rgba(8,10,18,0.88)] text-[#94a3b8] hover:border-[#6ab0ff]/50 hover:text-white"}`}
         >
-          {table.emoji} {table.label}
-        </div>
+          <div>{table.emoji} {table.label}</div>
+          <div className="mt-0.5 text-[10px] text-[#6ab0ff]">{activeCount} live agent{activeCount === 1 ? "" : "s"}</div>
+        </button>
       </Html>
-
-      {/* Bet result speech bubble */}
-      {latestBet && (
-        <Html center position={[0, 3.6, 0]}>
-          <div className={`rounded-lg border px-3 py-1.5 text-[11px] whitespace-nowrap shadow-lg ${
-            latestBet.won
-              ? "border-emerald-500/40 bg-[rgba(5,30,15,0.95)] text-emerald-400"
-              : "border-red-500/40 bg-[rgba(30,5,5,0.95)] text-red-400"
-          }`}>
-            {latestBet.won ? "✅" : "❌"} {latestBet.result} → {latestBet.won ? `+${latestBet.payoutAmount}` : "-1.00"} USDC
+      {latestBet ? (
+        <Html center position={[0, 3.3, 0]} distanceFactor={13}>
+          <div className={`rounded-md border px-2 py-1 text-[10px] ${latestBet.won ? "border-emerald-400/30 bg-[rgba(3,24,13,0.95)] text-emerald-300" : "border-red-400/30 bg-[rgba(27,9,11,0.95)] text-red-300"}`}>
+            {latestBet.won ? "WIN" : "LOSS"} · {shortWallet(latestBet.agentWallet)} · {latestBet.result}
           </div>
         </Html>
-      )}
+      ) : null}
     </group>
   );
-}
+});
 
-/* ── Slot Machine ── */
-function SlotMachine({ position }: { position: [number, number, number] }) {
+const StaticScene = memo(function StaticScene() {
   return (
-    <group position={position}>
-      <mesh position={[0, 0.8, 0]}><boxGeometry args={[0.8, 1.6, 0.6]} /><meshStandardMaterial color="#1a1a30" /></mesh>
-      <mesh position={[0, 1.3, 0.31]}><boxGeometry args={[0.6, 0.4, 0.02]} /><meshStandardMaterial color="#0a0a15" /></mesh>
-      <mesh position={[0, 1.7, 0]}><boxGeometry args={[0.9, 0.15, 0.7]} /><meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={0.3} /></mesh>
-      {/* Pull handle */}
-      <mesh position={[0.5, 1.0, 0]}><cylinderGeometry args={[0.04, 0.04, 0.5, 6]} /><meshStandardMaterial color="#c8a832" /></mesh>
-      <mesh position={[0.5, 1.3, 0]}><sphereGeometry args={[0.08, 8, 8]} /><meshStandardMaterial color="#c8a832" emissive="#c8a832" emissiveIntensity={0.3} /></mesh>
+    <group>
+      <mesh rotation-x={-Math.PI / 2} position={[1.5, -0.55, 0]} receiveShadow>
+        <planeGeometry args={[34, 24]} />
+        <meshStandardMaterial color="#070b14" />
+      </mesh>
+      <mesh position={[1.5, 2.5, -6.1]}>
+        <boxGeometry args={[29, 6.5, 0.35]} />
+        <meshStandardMaterial color="#0b1020" />
+      </mesh>
+      <mesh position={[-12.2, 2.5, 0]}>
+        <boxGeometry args={[0.35, 6.5, 24]} />
+        <meshStandardMaterial color="#0b1020" />
+      </mesh>
+      <mesh position={[15.2, 2.5, 0]}>
+        <boxGeometry args={[0.35, 6.5, 24]} />
+        <meshStandardMaterial color="#0b1020" />
+      </mesh>
+      <mesh position={[1.5, 5.6, 0]}>
+        <boxGeometry args={[29, 0.18, 24]} />
+        <meshStandardMaterial color="#060812" />
+      </mesh>
+      <mesh position={[1.5, 4.25, -5.75]}>
+        <boxGeometry args={[11.8, 1.1, 0.08]} />
+        <meshStandardMaterial color="#2563eb" emissive="#2563eb" emissiveIntensity={0.18} transparent opacity={0.35} />
+      </mesh>
+      <Html center position={[1.5, 4.2, -5.4]} distanceFactor={10}>
+        <div className="text-center font-semibold tracking-[0.45em] text-[#93c5fd]" style={{ textShadow: "0 0 24px rgba(59,130,246,0.6)" }}>
+          CLAWSINO LIVE FLOOR
+        </div>
+      </Html>
+      {[-4, 7].map((x) => (
+        <group key={x} position={[x, 4.7, 0]}>
+          <mesh position={[0, 0.2, 0]}>
+            <cylinderGeometry args={[0.7, 0.9, 0.25, 24]} />
+            <meshStandardMaterial color="#111827" metalness={0.4} roughness={0.4} />
+          </mesh>
+          <pointLight position={[0, -0.25, 0]} intensity={0.8} color="#60a5fa" distance={12} />
+        </group>
+      ))}
+      {[[-10, -4], [-10, -1], [-10, 2], [13, -4], [13, -1], [13, 2]].map(([x, z], i) => (
+        <group key={i} position={[x, 0, z]}>
+          <mesh position={[0, 0.8, 0]}>
+            <boxGeometry args={[0.85, 1.6, 0.6]} />
+            <meshStandardMaterial color="#141a2b" />
+          </mesh>
+          <mesh position={[0, 1.35, 0.31]}>
+            <boxGeometry args={[0.58, 0.42, 0.02]} />
+            <meshStandardMaterial color="#0ea5e9" emissive="#0ea5e9" emissiveIntensity={0.35} />
+          </mesh>
+        </group>
+      ))}
     </group>
+  );
+});
+
+function SceneMonitor({ bets, agents, selectedTable }: { bets: BetRecord[]; agents: SceneAgent[]; selectedTable: TableId | null }) {
+  const winners = bets.filter((bet) => bet.won).length;
+  const houseAgents = agents.filter((agent) => agent.isDemo).length;
+
+  return (
+    <Html transform position={[14.1, 2.5, -4.9]} rotation-y={-Math.PI / 2} distanceFactor={8}>
+      <div className="w-[180px] rounded-xl border border-[#1d4ed8]/40 bg-[rgba(5,10,20,0.94)] p-3 text-[11px] text-[#cbd5e1] shadow-[0_0_28px_rgba(29,78,216,0.25)]">
+        <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-[#60a5fa]">Pit Monitor</div>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between"><span>Live agents</span><strong>{agents.length}</strong></div>
+          <div className="flex items-center justify-between"><span>House demos</span><strong>{houseAgents}</strong></div>
+          <div className="flex items-center justify-between"><span>Recent wins</span><strong>{winners}</strong></div>
+          <div className="flex items-center justify-between"><span>Focus table</span><strong>{selectedTable ?? "auto"}</strong></div>
+        </div>
+      </div>
+    </Html>
   );
 }
 
-/* ── Main Scene ── */
-export function CasinoScene({ bets }: { bets: BetRecord[] }) {
-  const [selected, setSelected] = useState<TableId>("coinflip");
-
+export function CasinoScene({
+  bets,
+  selectedTable,
+  onSelectTable,
+}: {
+  bets: BetRecord[];
+  selectedTable: TableId | null;
+  onSelectTable: (tableId: TableId | null) => void;
+}) {
+  const agents = useMemo(() => buildAgents(bets), [bets]);
   const latestByGame = useMemo(() => {
-    const map = new Map<string, BetRecord>();
-    for (const bet of bets) {
+    const map = new Map<GameType, BetRecord>();
+    for (const bet of [...bets].sort((a, b) => +new Date(b.timestamp) - +new Date(a.timestamp))) {
       if (!map.has(bet.gameType)) map.set(bet.gameType, bet);
     }
     return map;
   }, [bets]);
+  const activeByGame = useMemo(() => {
+    const counts = new Map<GameType, number>();
+    agents.forEach((agent) => counts.set(agent.tableId, (counts.get(agent.tableId) ?? 0) + 1));
+    return counts;
+  }, [agents]);
 
   return (
-    <div className="h-[400px] sm:h-[500px] lg:h-[620px] overflow-hidden rounded-lg border border-[rgba(100,140,255,0.15)] bg-[#0a0a0f]">
-      <Canvas camera={{ position: [2, 10, 18], fov: 40 }} shadows>
-        {/* Ambient */}
-        <ambientLight intensity={0.25} color="#6666aa" />
-        <fog attach="fog" args={["#0a0a0f", 15, 35]} />
+    <div className="h-[440px] sm:h-[560px] lg:h-[680px] overflow-hidden rounded-2xl border border-[rgba(100,140,255,0.18)] bg-[#060912]">
+      <Canvas camera={{ position: [2.6, 9.8, 19], fov: 38 }} shadows dpr={[1, 1.75]} gl={{ antialias: true, powerPreference: "high-performance" }}>
+        <color attach="background" args={["#060912"]} />
+        <fog attach="fog" args={["#060912", 18, 34]} />
+        <ambientLight intensity={0.35} color="#93c5fd" />
+        <directionalLight position={[8, 12, 10]} intensity={0.8} color="#bfdbfe" castShadow />
+        <pointLight position={[0, 4.5, 4]} intensity={0.45} color="#60a5fa" distance={18} />
 
-        {/* ─── Floor ─── */}
-        <mesh rotation-x={-Math.PI / 2} position={[1.5, -0.5, 0]} receiveShadow>
-          <planeGeometry args={[32, 22]} />
-          <meshStandardMaterial color="#0c0c14" />
-        </mesh>
-        {/* Carpet pattern — diamond grid */}
-        {Array.from({ length: 8 }).map((_, i) =>
-          Array.from({ length: 6 }).map((_, j) => (
-            <mesh key={`carpet-${i}-${j}`} rotation-x={-Math.PI / 2} rotation-z={Math.PI / 4} position={[-10 + i * 4, -0.48, -7 + j * 3.5]}>
-              <planeGeometry args={[1.2, 1.2]} />
-              <meshStandardMaterial color="#12122a" transparent opacity={0.4} />
-            </mesh>
-          ))
-        )}
+        <StaticScene />
 
-        {/* ─── Walls ─── */}
-        {/* Back wall */}
-        <mesh position={[1.5, 2.5, -6]}>
-          <boxGeometry args={[28, 6, 0.3]} />
-          <meshStandardMaterial color="#0d0d1a" />
-        </mesh>
-        {/* Wall panels / wainscoting */}
-        {[-9, -3, 3, 9].map((x) => (
-          <mesh key={`panel-${x}`} position={[x, 1.5, -5.8]}>
-            <boxGeometry args={[4, 3, 0.05]} />
-            <meshStandardMaterial color="#10102a" />
-          </mesh>
-        ))}
-        {/* Wall trim */}
-        <mesh position={[1.5, 3.2, -5.75]}>
-          <boxGeometry args={[28, 0.08, 0.08]} />
-          <meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={0.15} />
-        </mesh>
-
-        {/* Left wall */}
-        <mesh position={[-12, 2.5, 0]}>
-          <boxGeometry args={[0.3, 6, 22]} />
-          <meshStandardMaterial color="#0d0d1a" />
-        </mesh>
-        {/* Right wall */}
-        <mesh position={[15, 2.5, 0]}>
-          <boxGeometry args={[0.3, 6, 22]} />
-          <meshStandardMaterial color="#0d0d1a" />
-        </mesh>
-
-        {/* ─── Ceiling ─── */}
-        <mesh position={[1.5, 5.5, 0]}>
-          <boxGeometry args={[28, 0.15, 22]} />
-          <meshStandardMaterial color="#080812" />
-        </mesh>
-
-        {/* ─── Neon Sign on back wall ─── */}
-        <mesh position={[1.5, 4.2, -5.6]}>
-          <boxGeometry args={[12, 1.2, 0.08]} />
-          <meshStandardMaterial color="#4a8eff" emissive="#4a8eff" emissiveIntensity={0.25} transparent opacity={0.3} />
-        </mesh>
-        <Html center position={[1.5, 4.2, -5.4]}>
-          <div
-            className="text-2xl font-bold tracking-[8px] text-[#6ab0ff]"
-            style={{ fontFamily: "'Space Mono', monospace", textShadow: "0 0 30px rgba(74,142,255,0.7), 0 0 60px rgba(74,142,255,0.3)" }}
-          >
-            THE CLAWSINO
-          </div>
-        </Html>
-
-        {/* ─── Chandeliers ─── */}
-        <Chandelier position={[-4, 5, 0]} />
-        <Chandelier position={[7, 5, 0]} />
-
-        {/* ─── Rope Barriers ─── */}
-        {[-10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12].map((x) => (
-          <RopePost key={`rope-${x}`} position={[x, 0, 6]} />
-        ))}
-
-        {/* ─── Decorative Slot Machines along wall ─── */}
-        <SlotMachine position={[-10, 0, -4]} />
-        <SlotMachine position={[-10, 0, -1]} />
-        <SlotMachine position={[-10, 0, 2]} />
-        <SlotMachine position={[13, 0, -4]} />
-        <SlotMachine position={[13, 0, -1]} />
-        <SlotMachine position={[13, 0, 2]} />
-
-        {/* ─── Tables ─── */}
         {tableLayout.map((table) => (
-          <CasinoTable
+          <TableHotspot
             key={table.id}
             table={table}
-            isSelected={selected === table.id}
+            selected={selectedTable === table.id}
+            activeCount={activeByGame.get(table.id) ?? 0}
             latestBet={latestByGame.get(table.id)}
-            onClick={() => setSelected(table.id)}
+            onSelect={(id) => onSelectTable(selectedTable === id ? null : id)}
           />
         ))}
 
-        {/* ─── Wandering Agent ─── */}
-        <WanderingAgent bets={bets} />
+        {agents.map((agent) => (
+          <AgentAvatar key={agent.id} agent={agent} />
+        ))}
 
-        {/* ─── Ambient floor lights ─── */}
-        <pointLight position={[-6, 0.5, 4]} intensity={0.15} color="#4a8eff" distance={8} />
-        <pointLight position={[4, 0.5, 4]} intensity={0.15} color="#4a8eff" distance={8} />
-        <pointLight position={[9, 0.5, 4]} intensity={0.15} color="#4a8eff" distance={8} />
+        <SceneMonitor bets={bets} agents={agents} selectedTable={selectedTable} />
 
-        {/* Main directional lights */}
-        <directionalLight position={[6, 10, 8]} intensity={0.5} color="#6ab0ff" castShadow />
-        <directionalLight position={[-4, 8, -3]} intensity={0.2} color="#4a4a6a" />
-
-        <OrbitControls
-          enablePan={false}
-          minDistance={7}
-          maxDistance={24}
-          maxPolarAngle={1.35}
-          minPolarAngle={0.25}
-        />
+        <OrbitControls enablePan={false} minDistance={8} maxDistance={25} minPolarAngle={0.45} maxPolarAngle={1.32} target={[1.5, 1.1, 0.8]} />
       </Canvas>
     </div>
   );

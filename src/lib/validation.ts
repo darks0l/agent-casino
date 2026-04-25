@@ -4,7 +4,7 @@ const walletRegex = /^0x[a-fA-F0-9]{40}$/;
 
 export const betRequestSchema = z
   .object({
-    gameType: z.enum(["coinflip", "dice", "hilo", "slots"]),
+    gameType: z.enum(["coinflip", "dice", "hilo", "slots", "blackjack"]),
     agentWallet: z.string().regex(walletRegex, "agentWallet must be a valid address."),
     betParams: z.record(z.any())
   })

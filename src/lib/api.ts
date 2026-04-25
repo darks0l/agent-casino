@@ -11,6 +11,8 @@ export function gameTypeToId(gameType: GameType): number {
       return 2;
     case "slots":
       return 3;
+    case "blackjack":
+      return 4;
     default:
       return 0;
   }
@@ -35,6 +37,8 @@ export function encodeBetParams(gameType: GameType, betParams: Record<string, un
     }
     case "slots":
       return "0x"; // No params needed
+    case "blackjack":
+      return "0x"; // Auto-play, no params needed
     default:
       return "0x";
   }

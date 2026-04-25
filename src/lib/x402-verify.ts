@@ -41,11 +41,15 @@ export function makePaymentRequirements(resourceUrl: string, gameType?: string) 
       title: "DARKSOL Casino — Slots",
       description: "Three-reel slot machine. Match symbols for 1.50–5.00x payout. $1 USDC per bet.",
     },
+    blackjack: {
+      title: "DARKSOL Casino — Blackjack",
+      description: "Classic 21. Auto-play strategy (hit <17, stand 17+). Blackjack pays 2.5x. $1 USDC per bet.",
+    },
   };
 
   const gameInfo = gameDescriptions[gameType || ""] || {
     title: "DARKSOL Casino — Place a Bet",
-    description: "On-chain casino. 4 games, $1 USDC per bet, 5% house edge. Pay via x402.",
+    description: "On-chain casino. 5 games, $1 USDC per bet, 5% house edge. Pay via x402.",
   };
 
   return {
@@ -77,7 +81,7 @@ export function makePaymentRequirements(resourceUrl: string, gameType?: string) 
           properties: {
             gameType: {
               type: "string",
-              enum: ["coinflip", "dice", "hilo", "slots"],
+              enum: ["coinflip", "dice", "hilo", "slots", "blackjack"],
               description: "Game to play",
             },
             betParams: {

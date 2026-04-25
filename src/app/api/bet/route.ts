@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { encodeBetParams, gameTypeToId, genBetId } from "@/lib/api";
 import { isHouseOpen, placeBetOnChain, sendPayoutTx } from "@/lib/chain";
-import { getBetAmountUsdc, resolveGame } from "@/lib/games";
+import { describeOracleResult } from "@/lib/games";
 import { addBet } from "@/lib/store";
 import { betRequestSchema } from "@/lib/validation";
 import { checkPayment, encodePaymentRequired } from "@/lib/x402-verify";
@@ -65,23 +65,39 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Payment verified — place the bet
-    const gameOutcome = resolveGame(gameType, betParams);
+    if (gameType === "blackjack") {
+      return NextResponse.json(
+        { error: "Blackjack is disabled until the on-chain Clawsino contract is upgraded for it." },
+        { status: 400 }
+      );
+    }
 
+    // Payment verified — place and settle the bet on-chain.
+    // The DARKSOL oracle call inside TheClawsino is authoritative; the API only formats the emitted result.
     const encodedBetParams = encodeBetParams(gameType, betParams);
     const chainResult = await placeBetOnChain(gameTypeToId(gameType), encodedBetParams, agentWallet);
     const oracleTxHash = chainResult.txHash;
-    const payoutAmount = (gameOutcome.payout * getBetAmountUsdc()).toFixed(4);
+
+    if (
+      chainResult.betId === undefined ||
+      chainResult.onChainWon === undefined ||
+      chainResult.onChainPayout === undefined ||
+      chainResult.randomWord === undefined
+    ) {
+      throw new Error("BetSettled event missing from on-chain receipt.");
+    }
+
+    const payoutAmount = Number(chainResult.onChainPayout).toFixed(4);
     const payoutTxHash = await sendPayoutTx(agentWallet, payoutAmount, oracleTxHash);
 
     const record = addBet({
-      id: genBetId(),
+      id: chainResult.betId || genBetId(),
       agentWallet,
       gameType,
       betParams,
       oracleTxHash,
-      result: gameOutcome.result,
-      won: gameOutcome.won,
+      result: describeOracleResult(gameType, betParams, chainResult.randomWord),
+      won: chainResult.onChainWon,
       payoutAmount,
       payoutTxHash,
       timestamp: new Date().toISOString()
